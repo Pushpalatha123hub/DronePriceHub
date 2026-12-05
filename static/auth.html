@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DronePriceHub – account</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head><body>
+<header class="top" id="top"></header>
+<main class="wrap"><form class="card" id="f">
+  <h1 id="title"></h1><p class="meta" id="sub"></p>
+  <div id="nameBox"><label for="name">Your name</label><input class="field" id="name" autocomplete="name"></div>
+  <label for="email">Email</label><input class="field" id="email" type="email" autocomplete="email" required>
+  <label for="pw">Password</label><input class="field" id="pw" type="password" autocomplete="current-password" required>
+  <div class="meta" id="hint"></div>
+  <div class="err" id="err" hidden></div>
+  <p><button class="btn" id="btn" style="width:100%"></button></p>
+  <p class="meta" id="switch"></p>
+</form></main>
+<script src="/static/app.js"></script>
+<script>
+const signup = location.pathname === "/signup";
+$("#title").textContent = signup ? "Create your account" : "Welcome back";
+$("#sub").textContent = signup ? "Save searches and come back to your favourite parts." : "Sign in to see your saved searches.";
+$("#btn").textContent = signup ? "Sign up" : "Sign in";
+$("#nameBox").hidden = !signup;
+$("#hint").textContent = signup ? "Use at least 8 characters." : "";
+$("#pw").autocomplete = signup ? "new-password" : "current-password";
+$("#switch").innerHTML = signup ? 'Already have an account? <a href="/login">Sign in</a>' : 'New here? <a href="/signup">Create an account</a>';
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault(); $("#err").hidden = true; $("#btn").disabled = true;
+  try {
+    await api(signup ? "/api/signup" : "/api/login", {method: "POST",
+      body: signup ? {name: $("#name").value, email: $("#email").value, password: $("#pw").value} : {email: $("#email").value, password: $("#pw").value}});
+    location.href = "/";
+  } catch (er) { $("#err").textContent = er.message; $("#err").hidden = false; $("#btn").disabled = false; }
+});
+loadHeader();
+</script>
+</body></html>

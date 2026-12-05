@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DronePriceHub – compare drone & FPV prices in India</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head><body>
+<header class="top" id="top"></header>
+<section class="hero"><div class="hero-in">
+  <h1>Find the lowest price for any drone or FPV part</h1>
+  <p>We check every store at once and show the cheapest first, with stock status.</p>
+  <form class="sf" id="f">
+    <input id="q" placeholder="e.g. radiomaster pocket, tattu 4s battery, fpv goggles" aria-label="Search products" autofocus>
+    <button class="btn" id="btn">Compare prices</button>
+  </form>
+  <div class="opts">
+    <label style="margin:0">Sort by <select id="sort">
+      <option value="price_asc">Price: low to high</option>
+      <option value="price_desc">Price: high to low</option>
+      <option value="stores">Most stores in stock</option>
+      <option value="name">Name A–Z</option></select></label>
+    <label style="margin:0"><input type="checkbox" id="stock"> In stock only</label>
+  </div>
+</div></section>
+<main class="wrap">
+  <div class="chips" id="saved"></div>
+  <div class="status" id="status"></div>
+  <div id="out"></div>
+</main>
+<script src="/static/app.js"></script>
+<script>
+let user = null, lastQ = "";
+async function loadSaved() {
+  if (!user) return;
+  const list = await api("/api/saved");
+  $("#saved").innerHTML = list.length ? '<span class="meta">Your saved searches:</span>' +
+    list.map(q => `<span class="chip" data-q="${esc(q)}">${esc(q)} <b data-del="${esc(q)}" title="Remove">×</b></span>`).join("") : "";
+}
+$("#saved").addEventListener("click", async e => {
+  if (e.target.dataset.del) { await api("/api/saved?query=" + encodeURIComponent(e.target.dataset.del), {method: "DELETE"}); return loadSaved(); }
+  const c = e.target.closest(".chip"); if (c) { $("#q").value = c.dataset.q; search(); }
+});
+
+async function search() {
+  const q = $("#q").value.trim(); if (q.length < 2) return;
+  lastQ = q; $("#out").innerHTML = ""; $("#btn").disabled = true;
+  $("#status").textContent = "Checking all stores, this can take a few seconds…";
+  let d;
+  try { d = await api(`/api/search?q=${encodeURIComponent(q)}&sort=${$("#sort").value}&in_stock=${$("#stock").checked}`); }
+  catch (e) { $("#status").textContent = "Could not reach the server."; $("#btn").disabled = false; return; }
+  $("#btn").disabled = false;
+  const chips = Object.keys(d.stores).map(n => { const t = d.stores[n];
+    return t.ok ? `<span class="tag ${t.count ? "in" : "out"}">${esc(n)}: ${t.count} result${t.count == 1 ? "" : "s"}</span>`
+                : `<span class="tag out">${esc(n)}: not reached (${esc(t.error)})</span>`; }).join(" ");
+  $("#status").innerHTML = `<span>${d.count ? d.count + " product" + (d.count > 1 ? "s" : "") + " for “" + esc(q) + "”" : ""}</span>${chips}` +
+    (user ? '<button class="btn ghost sm" id="save">Save this search</button>' : '<a href="/signup">Sign up to save searches</a>');
+  if ($("#save")) $("#save").onclick = async () => { await api("/api/saved", {method: "POST", body: {query: q}}); loadSaved(); $("#save").remove(); };
+  if (!d.count) { $("#out").innerHTML = "<p>No products found. Try fewer or different words, like “pocket” or “battery”.</p>"; return; }
+  const top = d.products.find(p => p.is_overall_best);
+  let html = top ? `<div class="banner"><strong>Lowest price: ${inr(top.best_price)} at ${esc(top.best_store)}</strong><br>${esc(top.name)}${top.max_save ? ` · saves up to ${inr(top.max_save)} versus the priciest in-stock store` : ""}</div>` : "";
+  for (const p of d.products) {
+    html += `<section class="prod ${p.is_overall_best ? "top-pick" : ""}"><div class="ph">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}
+      <div><h2>${esc(p.name)}</h2><div class="meta">${p.in_stock_count} of ${p.store_count} stores in stock${p.variant.length ? " · " + esc(p.variant.join(", ")) : ""}</div></div>
+      <div class="from"><div class="meta">Best price</div><b>${inr(p.best_price)}</b></div></div>
+      <div class="scroll"><table><tr><th>Store</th><th>Price</th><th>Status</th><th></th></tr>`;
+    for (const o of p.offers)
+      html += `<tr class="${o.in_stock ? "" : "oos"}"><td><b>${esc(o.store)}</b><div class="meta">${esc(o.title)}</div></td>
+        <td class="price">${inr(o.price)}</td>
+        <td>${o.is_best ? '<span class="tag best">Lowest price</span> ' : ""}<span class="tag ${o.in_stock ? "in" : "out"}">${o.in_stock ? "In stock" : "Out of stock"}</span></td>
+        <td><a href="${esc(o.url)}" target="_blank" rel="noopener nofollow">View on store</a></td></tr>`;
+    html += "</table></div></section>";
+  }
+  $("#out").innerHTML = html;
+}
+$("#f").addEventListener("submit", e => { e.preventDefault(); search(); });
+$("#sort").onchange = $("#stock").onchange = () => { if (lastQ) search(); };
+loadHeader().then(u => { user = u; loadSaved(); });
+</script>
+</body></html>

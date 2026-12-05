@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DronePriceHub – stores</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head><body>
+<header class="top" id="top"></header>
+<main class="wrap">
+  <h1>Stores</h1>
+  <p class="meta">Every enabled store is searched when someone searches. Add a store, or paste an API key for stores that give you one.</p>
+  <div class="prod scroll"><table id="tbl"></table></div>
+
+  <form class="prod" id="f" style="padding:20px;margin-top:20px">
+    <h2 id="ftitle" style="margin-top:0">Add a store</h2>
+    <div class="grid">
+      <div><label for="name">Store name</label><input class="field" id="name" required placeholder="Robu.in"></div>
+      <div><label for="platform">Store type</label><select class="field" id="platform">
+        <option value="auto">Auto-detect (Shopify or WooCommerce)</option><option value="shopify">Shopify</option>
+        <option value="woocommerce">WooCommerce</option><option value="html">Other website (reads its search page)</option><option value="custom_api">Custom API (JSON)</option></select></div>
+      <div id="urlBox"><label for="base_url">Website URL</label><input class="field" id="base_url" placeholder="https://robu.in"></div>
+      <div><label for="api_key">API key <span class="meta" id="keyhint"></span></label><input class="field" id="api_key" type="password" autocomplete="off" placeholder="Optional"></div>
+      <div><label for="api_header">Key header name</label><input class="field" id="api_header" placeholder="Authorization, X-API-Key… (blank = Bearer)"></div>
+    </div>
+    <div id="customBox" hidden>
+      <label for="api_url">API URL (use {q} for the search word)</label>
+      <input class="field" id="api_url" placeholder="https://api.store.com/products?search={q}">
+      <label for="mapping">Field mapping (JSON)</label>
+      <textarea class="field" id="mapping" rows="5" placeholder='{"results_path":"data.items","title":"name","price":"price","in_stock":"available","url":"link","image":"image"}'></textarea>
+    </div>
+    <label><input type="checkbox" id="enabled" checked> Enabled</label>
+    <div class="err" id="err" hidden></div><div class="ok" id="msg" hidden></div>
+    <p><button class="btn" id="save">Save store</button> <button type="button" class="btn ghost" id="cancel" hidden>Cancel edit</button></p>
+  </form>
+</main>
+<script src="/static/app.js"></script>
+<script>
+let stores = [], editing = null;
+const show = (id, t) => { $(id).textContent = t; $(id).hidden = !t; };
+function syncType() { const c = $("#platform").value === "custom_api"; $("#customBox").hidden = !c; $("#urlBox").hidden = c; }
+$("#platform").onchange = syncType;
+
+async function load() {
+  stores = await api("/api/admin/stores");
+  $("#tbl").innerHTML = "<tr><th>Store</th><th>Type</th><th>API key</th><th>Status</th><th></th></tr>" + stores.map(s =>
+    `<tr><td><b>${esc(s.name)}</b><div class="meta">${esc(s.base_url || s.api_url)}</div></td><td>${esc(s.platform)}</td>
+     <td>${s.has_key ? esc(s.key_hint) : '<span class="meta">none</span>'}</td>
+     <td><span class="tag ${s.enabled ? "in" : "out"}">${s.enabled ? "Enabled" : "Disabled"}</span> <span class="meta" id="t${s.id}"></span></td>
+     <td><button class="btn ghost sm" data-test="${s.id}">Test</button> <button class="btn ghost sm" data-edit="${s.id}">Edit</button> <button class="btn danger sm" data-del="${s.id}">Delete</button></td></tr>`).join("");
+}
+$("#tbl").addEventListener("click", async e => {
+  const d = e.target.dataset;
+  if (d.test) { $("#t" + d.test).textContent = "Testing…";
+    const r = await api(`/api/admin/stores/${d.test}/test?q=pocket`, {method: "POST"});
+    $("#t" + d.test).textContent = r.ok ? `Works: ${r.count} results` + (r.sample[0] ? ` (e.g. ${r.sample[0]})` : "") : "Failed: " + r.error; }
+  if (d.del && confirm("Delete this store?")) { await api("/api/admin/stores/" + d.del, {method: "DELETE"}); load(); }
+  if (d.edit) { const s = stores.find(x => x.id == d.edit); editing = s.id;
+    for (const k of ["name", "base_url", "platform", "api_header", "api_url", "mapping"]) $("#" + k).value = s[k] || "";
+    $("#api_key").value = ""; $("#keyhint").textContent = s.has_key ? "(saved " + s.key_hint + ", leave blank to keep)" : "";
+    $("#enabled").checked = s.enabled; $("#ftitle").textContent = "Edit " + s.name; $("#cancel").hidden = false; syncType(); $("#f").scrollIntoView(); }
+});
+function reset() { editing = null; $("#f").reset(); $("#ftitle").textContent = "Add a store"; $("#keyhint").textContent = ""; $("#cancel").hidden = true; syncType(); }
+$("#cancel").onclick = reset;
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault(); show("#err", ""); show("#msg", "");
+  const body = {name: $("#name").value, base_url: $("#base_url").value, platform: $("#platform").value, api_url: $("#api_url").value,
+    api_key: $("#api_key").value, api_header: $("#api_header").value, mapping: $("#mapping").value, enabled: $("#enabled").checked};
+  try { await api(editing ? "/api/admin/stores/" + editing : "/api/admin/stores", {method: editing ? "PUT" : "POST", body});
+    show("#msg", "Saved. Use Test to check that it works."); reset(); load(); }
+  catch (er) { show("#err", er.message); }
+});
+loadHeader().then(u => { if (!u || !u.is_admin) location.href = "/login"; else { load(); syncType(); } });
+</script>
+</body></html>

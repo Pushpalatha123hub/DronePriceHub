@@ -1,0 +1,7 @@
+{
+  "stores": [
+    {"name": "Robu.in",  "base_url": "https://robu.in",      "platform": "auto"},
+    {"name": "Quadkart", "base_url": "https://quadkart.com", "platform": "auto"},
+    {"name": "FPVGuru",  "base_url": "https://fpvguru.in",   "platform": "auto"}
+  ]
+}
