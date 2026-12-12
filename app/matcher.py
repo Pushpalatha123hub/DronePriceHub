@@ -15,11 +15,18 @@ def _load_aliases():
     path = os.path.join(HERE, "..", "aliases.json")
     table = {}
     try:
+<<<<<<< HEAD
         with open(path, encoding="utf-8") as f:
             for grp in json.load(f)["groups"]:
                 words = {w.lower() for w in grp}
                 for w in words:
                     table.setdefault(w, set()).update(words)
+=======
+        for grp in json.load(open(path, encoding="utf-8"))["groups"]:
+            words = {w.lower() for w in grp}
+            for w in words:
+                table.setdefault(w, set()).update(words)
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
     except Exception:
         pass
     return table
@@ -88,8 +95,12 @@ def group(rows):
     return groups
 
 def _key(x):
+<<<<<<< HEAD
     # in stock first, then fresh (live) prices before saved ones, then cheapest
     return (not x["in_stock"], bool(x.get("stale")), x["price"] if x["price"] is not None else 1e12)
+=======
+    return (not x["in_stock"], x["price"] if x["price"] is not None else 1e12)
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
 
 def build_results(query, rows, limit=40, filter_rows=True, sort="price_asc", in_stock_only=False):
     if filter_rows:
@@ -101,12 +112,19 @@ def build_results(query, rows, limit=40, filter_rows=True, sort="price_asc", in_
             cur = per_store.get(r["store"])
             if cur is None or _key(r) < _key(cur):
                 per_store[r["store"]] = r
+<<<<<<< HEAD
         offers = sorted(per_store.values(), key=lambda o: (not o["in_stock"], o["price"] if o["price"] is not None else 1e12))
         in_stock = [o for o in offers if o["in_stock"] and o["price"] is not None]
         fresh = [o for o in in_stock if not o.get("stale")]
         pool = fresh or in_stock                      # a saved (old) price is only "best" if no live price exists
         best = pool[0] if pool else None
         prices = [o["price"] for o in pool]
+=======
+        offers = sorted(per_store.values(), key=_key)
+        in_stock = [o for o in offers if o["in_stock"] and o["price"] is not None]
+        best = in_stock[0] if in_stock else None
+        prices = [o["price"] for o in in_stock]
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
         out.append({
             "name": min((o["title"] for o in offers), key=len),
             "image": next((o["image"] for o in offers if o["image"]), None),
@@ -116,8 +134,12 @@ def build_results(query, rows, limit=40, filter_rows=True, sort="price_asc", in_
             "max_save": (max(prices) - min(prices)) if len(prices) > 1 else 0,
             "in_stock_count": len(in_stock), "store_count": len(offers),
             "offers": [{"store": o["store"], "title": o["title"], "price": o["price"], "in_stock": bool(o["in_stock"]),
+<<<<<<< HEAD
                         "url": o["url"], "is_best": best is not None and o is best, "demo": bool(o.get("is_demo")),
                         "stale": bool(o.get("stale")), "checked": o.get("last_checked")} for o in offers],
+=======
+                        "url": o["url"], "is_best": best is not None and o is best, "demo": bool(o["is_demo"])} for o in offers],
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
         })
     overall = min((p for p in out if p["best_price"] is not None), key=lambda p: p["best_price"], default=None)
     for p in out:
@@ -133,4 +155,8 @@ def build_results(query, rows, limit=40, filter_rows=True, sort="price_asc", in_
         out.sort(key=lambda p: p["name"].lower())
     else:                                   # price_asc: cheapest first (default)
         out.sort(key=price)
+<<<<<<< HEAD
     return out[:limit]
+=======
+    return out[:limit]
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552

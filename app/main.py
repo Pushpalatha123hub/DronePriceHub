@@ -1,11 +1,15 @@
 import os, re, json
+<<<<<<< HEAD
 import time
+=======
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
 from typing import Optional
 from fastapi import FastAPI, Query, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from . import db, auth
+<<<<<<< HEAD
 import os, re, json, time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
@@ -222,6 +226,8 @@ def stores_test_all(request: Request, q: str = "battery"):
 def health(): return db.health()
 
 app.mount("/static", StaticFiles(directory=os.path.join(ROOT, "static")), name="static")
+=======
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
 from .matcher import build_results, matches
 from .live_search import live_search, search_store, clear_cache
 

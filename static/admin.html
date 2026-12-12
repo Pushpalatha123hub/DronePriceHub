@@ -9,7 +9,10 @@
 <main class="wrap">
   <h1>Stores</h1>
   <p class="meta">Every enabled store is searched when someone searches. Add a store, or paste an API key for stores that give you one.</p>
+<<<<<<< HEAD
   <p><button class="btn" id="testall">Test all stores</button> <span class="meta" id="allmsg"></span></p>
+=======
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
   <div class="prod scroll"><table id="tbl"></table></div>
 
   <form class="prod" id="f" style="padding:20px;margin-top:20px">
@@ -49,6 +52,7 @@ async function load() {
      <td><span class="tag ${s.enabled ? "in" : "out"}">${s.enabled ? "Enabled" : "Disabled"}</span> <span class="meta" id="t${s.id}"></span></td>
      <td><button class="btn ghost sm" data-test="${s.id}">Test</button> <button class="btn ghost sm" data-edit="${s.id}">Edit</button> <button class="btn danger sm" data-del="${s.id}">Delete</button></td></tr>`).join("");
 }
+<<<<<<< HEAD
 const result = x => x.ok ? `Works: ${x.count} results` + (x.sample && x.sample[0] ? ` (e.g. ${x.sample[0]})` : "") : "Failed: " + x.error;
 
 $("#testall").onclick = async () => {
@@ -61,11 +65,17 @@ $("#testall").onclick = async () => {
   $("#testall").disabled = false;
 };
 
+=======
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
 $("#tbl").addEventListener("click", async e => {
   const d = e.target.dataset;
   if (d.test) { $("#t" + d.test).textContent = "Testing…";
     const r = await api(`/api/admin/stores/${d.test}/test?q=pocket`, {method: "POST"});
+<<<<<<< HEAD
     $("#t" + d.test).textContent = result(r); }
+=======
+    $("#t" + d.test).textContent = r.ok ? `Works: ${r.count} results` + (r.sample[0] ? ` (e.g. ${r.sample[0]})` : "") : "Failed: " + r.error; }
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
   if (d.del && confirm("Delete this store?")) { await api("/api/admin/stores/" + d.del, {method: "DELETE"}); load(); }
   if (d.edit) { const s = stores.find(x => x.id == d.edit); editing = s.id;
     for (const k of ["name", "base_url", "platform", "api_header", "api_url", "mapping"]) $("#" + k).value = s[k] || "";
@@ -84,4 +94,8 @@ $("#f").addEventListener("submit", async e => {
 });
 loadHeader().then(u => { if (!u || !u.is_admin) location.href = "/login"; else { load(); syncType(); } });
 </script>
+<<<<<<< HEAD
 </body></html>
+=======
+</body></html>
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552

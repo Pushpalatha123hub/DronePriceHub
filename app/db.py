@@ -46,6 +46,7 @@ def connect():
 def init_db():
     with connect() as c:
         c.executescript(SCHEMA)
+<<<<<<< HEAD
         # On every start, sync stores.json into the database:
         # new stores are added, and URLs of existing stores are updated.
         path = os.path.join(os.path.dirname(__file__), "..", "stores.json")
@@ -62,6 +63,16 @@ def init_db():
                     c.execute("UPDATE stores SET enabled=? WHERE name=?", (int(st["enabled"]), st["name"]))
         except Exception as e:
             print("stores.json sync failed:", e)
+=======
+        if c.execute("SELECT COUNT(*) n FROM stores").fetchone()["n"] == 0:   # first run: load stores.json
+            path = os.path.join(os.path.dirname(__file__), "..", "stores.json")
+            try:
+                for st in json.load(open(path))["stores"]:
+                    c.execute("INSERT OR IGNORE INTO stores(name,base_url,platform) VALUES(?,?,?)",
+                              (st["name"], st["base_url"], st.get("platform", "auto")))
+            except Exception:
+                pass
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
 
 def upsert_listing(c, store, title, url, price, in_stock, image=None, is_demo=0):
     now = time.time()
@@ -82,4 +93,8 @@ def health():
             s = c.execute("SELECT COUNT(DISTINCT store) n FROM listings").fetchone()["n"]
         return {"connected": True, "engine": "sqlite", "path": os.path.abspath(DB_PATH), "listings": n, "stores": s}
     except Exception as e:
+<<<<<<< HEAD
         return {"connected": False, "error": str(e)}
+=======
+        return {"connected": False, "error": str(e)}
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552

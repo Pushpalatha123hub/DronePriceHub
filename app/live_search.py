@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 """Live multi-store search. Every enabled store (from the database) is searched at the same time,
 and only drone / FPV parts are kept.
 Platforms: auto | shopify | woocommerce | html (any store's normal search page) | custom_api (JSON API)."""
@@ -9,6 +10,17 @@ from .drone_filter import is_drone_part, has_drone_context, trusted_names
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 DronePriceHub/1.0",
       "Accept-Language": "en-IN,en;q=0.9"}
 TIMEOUT, CACHE_TTL, DEADLINE = 9, 1800, 28      # per request, cache seconds, max seconds for the whole search
+=======
+"""Live multi-store search. Each store comes from the database (Admin page) and can have an API key.
+Platforms: auto | shopify | woocommerce | html (any store's normal search page) | custom_api (JSON API)."""
+import re, json, time, html as htmllib, requests
+from concurrent.futures import ThreadPoolExecutor
+from . import db
+
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 DronePriceHub/1.0",
+      "Accept-Language": "en-IN,en;q=0.9"}
+TIMEOUT, CACHE_TTL = 12, 1800
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
 _cache, _platform = {}, {}
 
 def clear_cache():
@@ -23,6 +35,7 @@ def _headers(store, page=False):
     return h
 
 def _why(e):
+<<<<<<< HEAD
     if isinstance(e, requests.HTTPError):
         code = e.response.status_code
         server = (e.response.headers.get("server") or "").lower()
@@ -33,6 +46,11 @@ def _why(e):
         return f"HTTP {code}"
     if isinstance(e, requests.Timeout): return "timeout"
     if isinstance(e, requests.ConnectionError): return "cannot connect (check the website address)"
+=======
+    if isinstance(e, requests.HTTPError): return f"HTTP {e.response.status_code}"
+    if isinstance(e, requests.Timeout): return "timeout"
+    if isinstance(e, requests.ConnectionError): return "cannot connect"
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
     if isinstance(e, ValueError): return "not JSON (blocked or other store type)"
     if isinstance(e, (KeyError, TypeError)): return "unexpected response format"
     return str(e)[:80] or type(e).__name__
@@ -47,6 +65,7 @@ def _img(u):
 
 def _base(store): return (store.get("base_url") or "").rstrip("/")
 
+<<<<<<< HEAD
 def _meta(*parts):
     """Category / type / tag words of a product (used to recognise drone parts)."""
     out = []
@@ -55,14 +74,20 @@ def _meta(*parts):
         elif p: out.append(htmllib.unescape(str(p)))
     return " ".join(out)
 
+=======
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
 def _shopify(store, q):
     base = _base(store)
     r = requests.get(f"{base}/search/suggest.json", headers=_headers(store), timeout=TIMEOUT,
                      params={"q": q, "resources[type]": "product", "resources[limit]": 10})
     r.raise_for_status()
     return [{"title": p["title"], "url": base + p["url"].split("?")[0], "price": _num(p.get("price")),
+<<<<<<< HEAD
              "in_stock": bool(p.get("available")), "image": _img(p.get("image") or (p.get("featured_image") or {}).get("url")),
              "meta": _meta(p.get("type"), p.get("vendor"), p.get("tags"))}
+=======
+             "in_stock": bool(p.get("available")), "image": _img(p.get("image") or (p.get("featured_image") or {}).get("url"))}
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
             for p in r.json()["resources"]["results"]["products"]]
 
 def _woo(store, q):
@@ -73,9 +98,14 @@ def _woo(store, q):
     for p in r.json():
         pr = p.get("prices", {})
         price = int(pr["price"]) / (10 ** int(pr.get("currency_minor_unit", 2))) if pr.get("price") else None
+<<<<<<< HEAD
         out.append({"title": htmllib.unescape(p["name"]), "url": p["permalink"], "price": price,
                     "in_stock": bool(p.get("is_in_stock")), "image": ((p.get("images") or [{}])[0]).get("src"),
                     "meta": _meta([c.get("name") for c in p.get("categories", [])], [t.get("name") for t in p.get("tags", [])])})
+=======
+        out.append({"title": p["name"], "url": p["permalink"], "price": price,
+                    "in_stock": bool(p.get("is_in_stock")), "image": ((p.get("images") or [{}])[0]).get("src")})
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
     return out
 
 # ---- html: read the store's normal search page (works when no JSON API is available) ----
@@ -100,13 +130,20 @@ def _jsonld_products(page, base):
                     if isinstance(offers, list): offers = offers[0] if offers else {}
                     img = d.get("image"); img = img[0] if isinstance(img, list) and img else img
                     if isinstance(img, dict): img = img.get("url")
+<<<<<<< HEAD
                     brand = d.get("brand"); brand = brand.get("name") if isinstance(brand, dict) else brand
+=======
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
                     url = d.get("url") or offers.get("url")
                     if d.get("name") and url:
                         out.append({"title": d["name"], "url": url if url.startswith("http") else base + url,
                                     "price": _num(offers.get("price") or offers.get("lowPrice")),
+<<<<<<< HEAD
                                     "in_stock": "instock" in str(offers.get("availability", "")).lower(), "image": _img(img),
                                     "meta": _meta(d.get("category"), brand)})
+=======
+                                    "in_stock": "instock" in str(offers.get("availability", "")).lower(), "image": _img(img)})
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
     return out
 
 def _woo_markup(page, base):
@@ -121,14 +158,22 @@ def _woo_markup(page, base):
         img = re.search(r'<img[^>]+(?:data-src|src)="([^"]+)"', block)
         out.append({"title": _text(title.group(1)), "url": href.group(1), "price": _num(m.group(1)) if m else None,
                     "in_stock": "outofstock" not in cls and "out of stock" not in block.lower(),
+<<<<<<< HEAD
                     "image": _img(img.group(1)) if img else None,
                     "meta": cls.replace("product_cat-", " ")})            # category names are inside the CSS classes
+=======
+                    "image": _img(img.group(1)) if img else None})
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
     return out
 
 def _html(store, q):
     base, last = _base(store), None
+<<<<<<< HEAD
     qq = requests.utils.quote(q)
     for path in (f"/?s={qq}&post_type=product", f"/search?q={qq}&type=product", f"/search?q={qq}"):
+=======
+    for path in (f"/?s={requests.utils.quote(q)}&post_type=product", f"/search?q={requests.utils.quote(q)}&type=product"):
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
         try:
             r = requests.get(base + path, headers=_headers(store, page=True), timeout=TIMEOUT)
             r.raise_for_status()
@@ -157,7 +202,11 @@ def _custom(store, q):
         if isinstance(stock, str): stock = stock.lower() in ("true", "instock", "in stock", "yes", "1", "available")
         out.append({"title": _dig(it, m.get("title", "title")), "url": _dig(it, m.get("url", "url")),
                     "price": _num(_dig(it, m.get("price", "price"))), "in_stock": bool(stock),
+<<<<<<< HEAD
                     "image": _img(_dig(it, m.get("image", "image"))), "meta": ""})
+=======
+                    "image": _img(_dig(it, m.get("image", "image")))})
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
     return [o for o in out if o["title"] and o["url"]]
 
 FUNCS = {"shopify": _shopify, "woocommerce": _woo, "html": _html, "custom_api": _custom}
@@ -170,7 +219,11 @@ def search_store(store, q, use_cache=True):
     plat = store.get("platform", "auto")
     order = [plat] if plat in FUNCS else ["shopify", "woocommerce", "html"]
     if store["id"] in _platform and plat not in FUNCS:
+<<<<<<< HEAD
         order.sort(key=lambda n: n != _platform[store["id"]])     # try the type that worked last time first
+=======
+        order.sort(key=lambda n: n != _platform[store["id"]])
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
     errs = []
     for name in order:
         try:
@@ -182,6 +235,7 @@ def search_store(store, q, use_cache=True):
             errs.append(f"{name}: {_why(e)}" if len(order) > 1 else _why(e))
     raise RuntimeError("; ".join(errs))
 
+<<<<<<< HEAD
 def _attempts(q, is_trusted):
     """Search words to try in one store, from most specific to simplest.
     Simple words like "battery" are first searched as "drone battery" in general stores."""
@@ -238,3 +292,22 @@ def live_search(q, stores):
                 db.upsert_listing(c, name, it["title"], it["url"], it["price"], it["in_stock"], it["image"])
             rows += [dict(it, store=name, is_demo=0) for it in items]
     return rows, status
+=======
+def live_search(q, stores):
+    """status per store: {"ok": bool, "count": n, "error": text}"""
+    def one(store):
+        try:
+            items = search_store(store, q)
+            return store["name"], items, {"ok": True, "count": len(items), "error": ""}
+        except Exception as e:
+            return store["name"], [], {"ok": False, "count": 0, "error": str(e)[:160]}
+    rows, status = [], {}
+    with ThreadPoolExecutor(max_workers=max(1, len(stores))) as ex:
+        for name, items, st in ex.map(one, stores):
+            status[name] = st
+            with db.connect() as c:
+                for it in items:
+                    db.upsert_listing(c, name, it["title"], it["url"], it["price"], it["in_stock"], it["image"])
+            rows += [dict(it, store=name, is_demo=0) for it in items]
+    return rows, status
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552

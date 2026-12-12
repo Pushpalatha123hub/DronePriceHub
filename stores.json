@@ -1,5 +1,6 @@
 {
   "stores": [
+<<<<<<< HEAD
     {"name": "Robu.in",          "base_url": "https://robu.in",              "platform": "auto"},
     {"name": "Zbotic",           "base_url": "https://zbotic.in",            "platform": "auto"},
     {"name": "FPVGuru",          "base_url": "https://fpvguru.in",           "platform": "auto"},
@@ -16,3 +17,10 @@
     {"name": "Sun Robotics",     "base_url": "https://sunrobotics.in",       "platform": "auto"}
   ]
 }
+=======
+    {"name": "Robu.in",  "base_url": "https://robu.in",      "platform": "auto"},
+    {"name": "Quadkart", "base_url": "https://quadkart.com", "platform": "auto"},
+    {"name": "FPVGuru",  "base_url": "https://fpvguru.in",   "platform": "auto"}
+  ]
+}
+>>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
