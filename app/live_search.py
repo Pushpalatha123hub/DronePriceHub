@@ -11,6 +11,8 @@ Supports:
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeout
 from urllib.parse import urljoin, urlparse, quote_plus
 
 import requests
@@ -24,7 +26,8 @@ from bs4 import BeautifulSoup
 CACHE = {}
 CACHE_TTL = 300  # 5 minutes
 
-REQUEST_TIMEOUT = 15
+REQUEST_TIMEOUT = 8   # seconds per store request
+TOTAL_TIMEOUT = 20    # seconds for the whole search
 
 HEADERS = {
     "User-Agent": (
@@ -378,7 +381,7 @@ def search_html_store(store, query):
 # SEARCH ONE STORE
 # --------------------------------------------------
 
-def search_store(store, q, use_cache=False):
+def search_store(store, q, use_cache=False, raise_errors=False):
     """
     Search one store.
 
@@ -421,12 +424,12 @@ def search_store(store, q, use_cache=False):
 
         return products
 
-    except requests.RequestException as e:
-        print(f"Search failed for {store_name}: {e}")
-        return []
-
     except Exception as e:
-        print(f"Unexpected error for {store_name}: {e}")
+        print(f"Search failed for {store_name}: {e}")
+
+        if raise_errors:
+            raise
+
         return []
 
 
@@ -436,45 +439,78 @@ def search_store(store, q, use_cache=False):
 
 def live_search(q, stores):
     """
-    Search all enabled stores.
+    Search all enabled stores at the same time.
 
     Returns:
         (products, status)
+
+    status is a dictionary, one entry per store:
+        {"Store name": {"ok": True/False, "count": 5, "error": "..."}}
     """
 
     if not q or not q.strip():
-        return [], "empty_query"
+        return [], {}
 
-    all_products = []
-    successful_stores = 0
-    attempted_stores = 0
+    store_list = []
 
     for store in stores:
         if not isinstance(store, dict):
             store = dict(store)
 
-        if not store.get("enabled", 1):
-            continue
+        if store.get("enabled", 1):
+            store_list.append(store)
 
-        attempted_stores += 1
+    if not store_list:
+        return [], {}
 
-        products = search_store(
-            store,
-            q,
-            use_cache=True
-        )
+    all_products = []
+    status = {}
 
-        if products:
-            successful_stores += 1
-            all_products.extend(products)
+    def run(store):
+        name = store.get("name", "Unknown Store")
 
-    if successful_stores == attempted_stores and attempted_stores > 0:
-        status = "success"
+        try:
+            items = search_store(
+                store,
+                q,
+                use_cache=True,
+                raise_errors=True
+            )
+            return name, items, None
 
-    elif successful_stores > 0:
-        status = "partial"
+        except Exception as e:
+            return name, [], f"{type(e).__name__}: {e}"[:150]
 
-    else:
-        status = "unavailable"
+    executor = ThreadPoolExecutor(max_workers=min(len(store_list), 16))
+    futures = {
+        executor.submit(run, store): store.get("name", "Unknown Store")
+        for store in store_list
+    }
+
+    try:
+        for future in as_completed(futures, timeout=TOTAL_TIMEOUT):
+            name, items, error = future.result()
+
+            all_products.extend(items)
+            status[name] = {
+                "ok": error is None,
+                "count": len(items),
+                "error": error or "",
+            }
+
+    except FuturesTimeout:
+        pass
+
+    # Stores that did not answer in time.
+    for future, name in futures.items():
+        if name not in status:
+            status[name] = {
+                "ok": False,
+                "count": 0,
+                "error": "Timed out",
+            }
+
+    # Do not wait for slow stores.
+    executor.shutdown(wait=False, cancel_futures=True)
 
     return all_products, status
