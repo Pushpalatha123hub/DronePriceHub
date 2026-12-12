@@ -1,100 +1,364 @@
-"""Database layer. SQLite = a single file (data/droneprice.db), no server needed.
-To move to PostgreSQL later, replace connect() with psycopg and keep the same SQL."""
-import os, json, sqlite3, time
 
-DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "..", "data", "droneprice.db"))
+"""
+Database layer for DronePriceHub.
+
+SQLite stores data in a local file:
+data/droneprice.db
+
+No separate database server is required.
+"""
+
+import os
+import json
+import sqlite3
+import time
+
+
+# --------------------------------------------------
+# DATABASE PATH
+# --------------------------------------------------
+
+DB_PATH = os.environ.get(
+    "DB_PATH",
+    os.path.join(
+        os.path.dirname(__file__),
+        "..",
+        "data",
+        "droneprice.db"
+    )
+)
+
+
+# --------------------------------------------------
+# DATABASE TABLES
+# --------------------------------------------------
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS listings (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  store TEXT NOT NULL,
-  title TEXT NOT NULL,
-  url TEXT NOT NULL UNIQUE,
-  image TEXT,
-  price REAL,
-  in_stock INTEGER NOT NULL DEFAULT 0,
-  is_demo INTEGER NOT NULL DEFAULT 0,
-  last_checked REAL NOT NULL
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    store TEXT NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL UNIQUE,
+    image TEXT,
+    price REAL,
+    in_stock INTEGER NOT NULL DEFAULT 0,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    last_checked REAL NOT NULL
 );
+
 CREATE TABLE IF NOT EXISTS price_history (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  listing_id INTEGER NOT NULL REFERENCES listings(id),
-  price REAL, in_stock INTEGER, checked_at REAL NOT NULL
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    listing_id INTEGER NOT NULL REFERENCES listings(id),
+    price REAL,
+    in_stock INTEGER,
+    checked_at REAL NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_listings_title ON listings(title);
+
+CREATE INDEX IF NOT EXISTS idx_listings_title
+ON listings(title);
+
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, name TEXT,
-  pw_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created REAL
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT UNIQUE NOT NULL,
+    name TEXT,
+    pw_hash TEXT NOT NULL,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    created REAL
 );
-CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created REAL NOT NULL);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    created REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS stores (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, base_url TEXT,
-  platform TEXT NOT NULL DEFAULT 'auto', api_url TEXT, api_key TEXT, api_header TEXT,
-  mapping TEXT, enabled INTEGER NOT NULL DEFAULT 1
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    base_url TEXT,
+    platform TEXT NOT NULL DEFAULT 'auto',
+    api_url TEXT,
+    api_key TEXT,
+    api_header TEXT,
+    mapping TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1
 );
+
 CREATE TABLE IF NOT EXISTS saved (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, query TEXT NOT NULL, UNIQUE(user_id, query)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    query TEXT NOT NULL,
+    UNIQUE(user_id, query)
 );
 """
 
+
+# --------------------------------------------------
+# DATABASE CONNECTION
+# --------------------------------------------------
+
 def connect():
-    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
+    """Create and return a SQLite database connection."""
+
+    db_directory = os.path.dirname(
+        os.path.abspath(DB_PATH)
+    )
+
+    os.makedirs(db_directory, exist_ok=True)
+
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+
     return conn
 
-def init_db():
-    with connect() as c:
-        c.executescript(SCHEMA)
-<<<<<<< HEAD
-        # On every start, sync stores.json into the database:
-        # new stores are added, and URLs of existing stores are updated.
-        path = os.path.join(os.path.dirname(__file__), "..", "stores.json")
-        try:
-            with open(path, encoding="utf-8") as f:
-                stores = json.load(f)["stores"]
-            for st in stores:
-                plat = st.get("platform", "auto")
-                c.execute("INSERT OR IGNORE INTO stores(name,base_url,platform,enabled) VALUES(?,?,?,?)",
-                          (st["name"], st["base_url"], plat, int(st.get("enabled", True))))
-                c.execute("UPDATE stores SET base_url=?, platform=? WHERE name=? AND platform!='custom_api'",
-                          (st["base_url"], plat, st["name"]))
-                if "enabled" in st:
-                    c.execute("UPDATE stores SET enabled=? WHERE name=?", (int(st["enabled"]), st["name"]))
-        except Exception as e:
-            print("stores.json sync failed:", e)
-=======
-        if c.execute("SELECT COUNT(*) n FROM stores").fetchone()["n"] == 0:   # first run: load stores.json
-            path = os.path.join(os.path.dirname(__file__), "..", "stores.json")
-            try:
-                for st in json.load(open(path))["stores"]:
-                    c.execute("INSERT OR IGNORE INTO stores(name,base_url,platform) VALUES(?,?,?)",
-                              (st["name"], st["base_url"], st.get("platform", "auto")))
-            except Exception:
-                pass
->>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
 
-def upsert_listing(c, store, title, url, price, in_stock, image=None, is_demo=0):
+# --------------------------------------------------
+# INITIALIZE DATABASE
+# --------------------------------------------------
+
+def init_db():
+    """
+    Create database tables and synchronize stores.json.
+
+    Existing custom API store configurations are preserved.
+    """
+
+    with connect() as c:
+
+        # Create tables.
+        c.executescript(SCHEMA)
+
+        # Find stores.json.
+        stores_path = os.path.abspath(
+            os.path.join(
+                os.path.dirname(__file__),
+                "..",
+                "stores.json"
+            )
+        )
+
+        try:
+            with open(
+                stores_path,
+                "r",
+                encoding="utf-8"
+            ) as file:
+
+                store_data = json.load(file)
+
+            stores = store_data.get("stores", [])
+
+            for store in stores:
+
+                name = store.get("name")
+                base_url = store.get("base_url")
+
+                if not name or not base_url:
+                    continue
+
+                platform = store.get(
+                    "platform",
+                    "auto"
+                )
+
+                enabled = int(
+                    bool(store.get("enabled", True))
+                )
+
+                # Add new stores.
+                c.execute(
+                    """
+                    INSERT OR IGNORE INTO stores
+                    (name, base_url, platform, enabled)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        name,
+                        base_url,
+                        platform,
+                        enabled
+                    )
+                )
+
+                # Update existing non-custom API stores.
+                c.execute(
+                    """
+                    UPDATE stores
+                    SET base_url = ?,
+                        platform = ?
+                    WHERE name = ?
+                    AND platform != 'custom_api'
+                    """,
+                    (
+                        base_url,
+                        platform,
+                        name
+                    )
+                )
+
+                # Synchronize enabled status.
+                if "enabled" in store:
+                    c.execute(
+                        """
+                        UPDATE stores
+                        SET enabled = ?
+                        WHERE name = ?
+                        """,
+                        (
+                            enabled,
+                            name
+                        )
+                    )
+
+            print(
+                f"Database initialized. "
+                f"{len(stores)} stores synchronized."
+            )
+
+        except FileNotFoundError:
+            print(
+                "Warning: stores.json not found. "
+                "Database tables were created."
+            )
+
+        except json.JSONDecodeError as e:
+            print(
+                "Invalid stores.json format:",
+                e
+            )
+
+        except Exception as e:
+            print(
+                "stores.json synchronization failed:",
+                e
+            )
+
+
+# --------------------------------------------------
+# INSERT OR UPDATE PRODUCT
+# --------------------------------------------------
+
+def upsert_listing(
+    c,
+    store,
+    title,
+    url,
+    price,
+    in_stock,
+    image=None,
+    is_demo=0
+):
+    """Insert a product or update an existing product."""
+
     now = time.time()
-    c.execute("""INSERT INTO listings(store,title,url,image,price,in_stock,is_demo,last_checked)
-                 VALUES(?,?,?,?,?,?,?,?)
-                 ON CONFLICT(url) DO UPDATE SET title=excluded.title, image=excluded.image,
-                 price=excluded.price, in_stock=excluded.in_stock, last_checked=excluded.last_checked""",
-              (store, title, url, image, price, int(bool(in_stock)), is_demo, now))
-    lid = c.execute("SELECT id FROM listings WHERE url=?", (url,)).fetchone()["id"]
-    c.execute("INSERT INTO price_history(listing_id,price,in_stock,checked_at) VALUES(?,?,?,?)",
-              (lid, price, int(bool(in_stock)), now))
+
+    c.execute(
+        """
+        INSERT INTO listings (
+            store,
+            title,
+            url,
+            image,
+            price,
+            in_stock,
+            is_demo,
+            last_checked
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+
+        ON CONFLICT(url) DO UPDATE SET
+            store = excluded.store,
+            title = excluded.title,
+            image = excluded.image,
+            price = excluded.price,
+            in_stock = excluded.in_stock,
+            is_demo = excluded.is_demo,
+            last_checked = excluded.last_checked
+        """,
+        (
+            store,
+            title,
+            url,
+            image,
+            price,
+            int(bool(in_stock)),
+            int(bool(is_demo)),
+            now
+        )
+    )
+
+    # Get the product ID.
+    result = c.execute(
+        """
+        SELECT id
+        FROM listings
+        WHERE url = ?
+        """,
+        (url,)
+    ).fetchone()
+
+    if result is None:
+        raise RuntimeError(
+            "Could not retrieve the saved listing."
+        )
+
+    listing_id = result["id"]
+
+    # Save price history.
+    c.execute(
+        """
+        INSERT INTO price_history (
+            listing_id,
+            price,
+            in_stock,
+            checked_at
+        )
+        VALUES (?, ?, ?, ?)
+        """,
+        (
+            listing_id,
+            price,
+            int(bool(in_stock)),
+            now
+        )
+    )
+
+
+# --------------------------------------------------
+# DATABASE HEALTH CHECK
+# --------------------------------------------------
 
 def health():
-    """Used by /api/health to prove the DB connection works."""
+    """Check whether the SQLite database is working."""
+
     try:
         with connect() as c:
-            n = c.execute("SELECT COUNT(*) n FROM listings").fetchone()["n"]
-            s = c.execute("SELECT COUNT(DISTINCT store) n FROM listings").fetchone()["n"]
-        return {"connected": True, "engine": "sqlite", "path": os.path.abspath(DB_PATH), "listings": n, "stores": s}
+
+            listing_count = c.execute(
+                """
+                SELECT COUNT(*) AS n
+                FROM listings
+                """
+            ).fetchone()["n"]
+
+            store_count = c.execute(
+                """
+                SELECT COUNT(DISTINCT store) AS n
+                FROM listings
+                """
+            ).fetchone()["n"]
+
+        return {
+            "connected": True,
+            "engine": "sqlite",
+            "path": os.path.abspath(DB_PATH),
+            "listings": listing_count,
+            "stores": store_count
+        }
+
     except Exception as e:
-<<<<<<< HEAD
-        return {"connected": False, "error": str(e)}
-=======
-        return {"connected": False, "error": str(e)}
->>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
+
+        return {
+            "connected": False,
+            "error": str(e)
+        }

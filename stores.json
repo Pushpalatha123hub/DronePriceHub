@@ -1,26 +1,75 @@
+
 {
   "stores": [
-<<<<<<< HEAD
-    {"name": "Robu.in",          "base_url": "https://robu.in",              "platform": "auto"},
-    {"name": "Zbotic",           "base_url": "https://zbotic.in",            "platform": "auto"},
-    {"name": "FPVGuru",          "base_url": "https://fpvguru.in",           "platform": "auto"},
-    {"name": "Quadkart",         "base_url": "https://quadkart.in",          "platform": "auto"},
-    {"name": "Mall of Aviation", "base_url": "https://mallofaviation.com",   "platform": "auto"},
-    {"name": "HNHCart",          "base_url": "https://hnhcart.com",          "platform": "auto"},
-    {"name": "QuadKopters",      "base_url": "https://quadkopters.com",      "platform": "auto"},
-    {"name": "Robocraze",        "base_url": "https://robocraze.com",        "platform": "auto"},
-    {"name": "Evelta",           "base_url": "https://evelta.com",           "platform": "auto"},
-    {"name": "Quartz Components","base_url": "https://quartzcomponents.com", "platform": "auto"},
-    {"name": "ThinkRobotics",    "base_url": "https://thinkrobotics.com",    "platform": "auto"},
-    {"name": "Robokits",         "base_url": "https://robokits.co.in",       "platform": "auto"},
-    {"name": "Electronicscomp",  "base_url": "https://electronicscomp.com",  "platform": "auto"},
-    {"name": "Sun Robotics",     "base_url": "https://sunrobotics.in",       "platform": "auto"}
+    {
+      "name": "Robu.in",
+      "base_url": "https://robu.in",
+      "platform": "auto"
+    },
+    {
+      "name": "Zbotic",
+      "base_url": "https://zbotic.in",
+      "platform": "auto"
+    },
+    {
+      "name": "FPVGuru",
+      "base_url": "https://fpvguru.in",
+      "platform": "auto"
+    },
+    {
+      "name": "Quadkart",
+      "base_url": "https://quadkart.in",
+      "platform": "auto"
+    },
+    {
+      "name": "Mall of Aviation",
+      "base_url": "https://mallofaviation.com",
+      "platform": "auto"
+    },
+    {
+      "name": "HNHCart",
+      "base_url": "https://hnhcart.com",
+      "platform": "auto"
+    },
+    {
+      "name": "QuadKopters",
+      "base_url": "https://quadkopters.com",
+      "platform": "auto"
+    },
+    {
+      "name": "Robocraze",
+      "base_url": "https://robocraze.com",
+      "platform": "auto"
+    },
+    {
+      "name": "Evelta",
+      "base_url": "https://evelta.com",
+      "platform": "auto"
+    },
+    {
+      "name": "Quartz Components",
+      "base_url": "https://quartzcomponents.com",
+      "platform": "auto"
+    },
+    {
+      "name": "ThinkRobotics",
+      "base_url": "https://thinkrobotics.com",
+      "platform": "auto"
+    },
+    {
+      "name": "Robokits",
+      "base_url": "https://robokits.co.in",
+      "platform": "auto"
+    },
+    {
+      "name": "Electronicscomp",
+      "base_url": "https://electronicscomp.com",
+      "platform": "auto"
+    },
+    {
+      "name": "Sun Robotics",
+      "base_url": "https://sunrobotics.in",
+      "platform": "auto"
+    }
   ]
 }
-=======
-    {"name": "Robu.in",  "base_url": "https://robu.in",      "platform": "auto"},
-    {"name": "Quadkart", "base_url": "https://quadkart.com", "platform": "auto"},
-    {"name": "FPVGuru",  "base_url": "https://fpvguru.in",   "platform": "auto"}
-  ]
-}
->>>>>>> 419fb2c2f7e2b3acbb00efb60f1a6afa5282c552
