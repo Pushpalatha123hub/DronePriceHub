@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DronePriceHub – compare drone part prices in India</title>
+<meta name="description" content="Compare drone and FPV part prices across Indian stores. See the lowest price and stock status.">
+<meta name="theme-color" content="#0d1117">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head><body>
+<header class="top" id="top"></header>
+
+<main class="wrap">
+  <div class="chips" id="saved"></div>
+
+  <section class="land" id="intro">
+    <h1>Find the <span>lowest price</span> for any drone part</h1>
+    <p>Type a part name in the search bar. We check Indian drone and electronics stores at the same moment and show the cheapest first.</p>
+    <div class="pop" id="pop">
+      <button class="pill" data-q="radiomaster pocket">RadioMaster Pocket</button>
+      <button class="pill" data-q="tattu 4s">Tattu 4S battery</button>
+      <button class="pill" data-q="fpv goggles">FPV goggles</button>
+      <button class="pill" data-q="elrs receiver">ELRS receiver</button>
+      <button class="pill" data-q="flight controller">Flight controller</button>
+      <button class="pill" data-q="brushless motor">Brushless motor</button>
+    </div>
+    <div class="feat">
+      <div><b>Many stores, one search</b><span>One search looks in every store for you.</span></div>
+      <div><b>Cheapest first</b><span>The best in-stock price is on top, with how much you save.</span></div>
+      <div><b>Drone parts only</b><span>Solar boards, Arduino kits and other non-drone items are hidden.</span></div>
+    </div>
+  </section>
+
+  <section id="app" hidden>
+    <div class="bar" id="bar"></div>
+    <div class="fpanel" id="fpanel" hidden></div>
+    <div class="sum" id="summary"></div>
+    <div class="sdet" id="sdetbox" hidden></div>
+    <div id="list"></div>
+  </section>
+</main>
+<footer class="foot">Prices are read live from each store and can change. Always confirm the price and stock on the store's own page before you buy.</footer>
+
+<script src="/static/app.js"></script>
+<script>
+let user = null, data = null, lastQ = "", msgTimer = null, debounce, panelOpen = false;
+const F = {sort: "price_asc", stock: false, min: "", max: "", off: new Set(), cat: "all"};
+const CATS = [
+  {id: "all", label: "All"},
+  {id: "battery", label: "Batteries", re: /lipo|li-po|li-ion|batter|mah/i},
+  {id: "motor", label: "Motors", re: /motor|\d{3,5}\s?kv/i},
+  {id: "esc", label: "ESC", re: /\besc\b|4[\s-]?in[\s-]?1|speed controller/i},
+  {id: "fc", label: "Flight controllers", re: /flight controller|\bfc\b|f405|f411|f722|f745|h743|\bstack\b|\baio\b/i},
+  {id: "goggles", label: "Goggles", re: /goggle/i},
+  {id: "radio", label: "Radios", re: /radio|transmitter|receiver|elrs|crossfire/i},
+  {id: "camera", label: "Cameras", re: /camera|\bcam\b|ratel|runcam|caddx/i},
+  {id: "prop", label: "Props", re: /propeller|\bprops?\b/i},
+  {id: "frame", label: "Frames", re: /\bframe/i}
+];
+const CATQ = {battery: "battery", motor: "motor", esc: "esc", fc: "flight controller", goggles: "fpv goggles",
+              radio: "radio transmitter", camera: "fpv camera", prop: "propeller", frame: "frame"};
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+const ago = t => { if (!t) return "earlier"; const m = Math.max(1, Math.round((Date.now() / 1000 - t) / 60));
+  return m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+
+/* ---------- saved searches ---------- */
+async function loadSaved() {
+  if (!user) { $("#saved").innerHTML = ""; return; }
+  try {
+    const list = await api("/api/saved");
+    $("#saved").innerHTML = list.length ? '<span class="meta">Your saved searches:</span>' +
+      list.map(q => `<span class="chip" data-q="${esc(q)}">${esc(q)}<b data-del="${esc(q)}" title="Remove">×</b></span>`).join("") : "";
+  } catch (e) {}
+}
+
+/* ---------- one product, seen through the current filters ---------- */
+function view(p) {
+  const offers = p.offers.filter(o => !F.off.has(o.store));
+  if (!offers.length) return null;
+  const inS = offers.filter(o => o.in_stock && o.price != null);
+  const fresh = inS.filter(o => !o.stale);
+  const pool = fresh.length ? fresh : inS;            // an old saved price is only "best" if no live price exists
+  const best = pool.length ? pool.reduce((a, b) => b.price < a.price ? b : a) : null;
+  const prices = pool.map(o => o.price);
+  offers.sort((a, b) => (b.in_stock - a.in_stock) || ((a.price ?? 1e12) - (b.price ?? 1e12)));
+  return {...p, offers, best, inCount: inS.length, save: prices.length > 1 ? Math.max(...prices) - Math.min(...prices) : 0};
+}
+const bp = p => p.best ? p.best.price : Infinity;
+const SORTS = {
+  price_asc: (a, b) => bp(a) === bp(b) ? 0 : bp(a) - bp(b),
+  price_desc: (a, b) => bp(a) === bp(b) ? 0 : bp(b) === Infinity ? -1 : bp(a) === Infinity ? 1 : bp(b) - bp(a),
+  stores: (a, b) => (b.offers.length - a.offers.length) || SORTS.price_asc(a, b),
+  name: (a, b) => a.name.localeCompare(b.name)
+};
+
+/* ---------- pieces of the page ---------- */
+function chip(o, best) {
+  return `<a class="ch ${best && o === best ? "best" : ""}" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener nofollow" title="${esc(o.title)}">
+    <i>${esc(o.store)}</i>${o.in_stock ? `<b>${inr(o.price)}</b>` : "<span>Out of stock</span>"}${o.stale ? `<em>saved ${ago(o.checked)}</em>` : ""}</a>`;
+}
+
+function row(p, isTop) {
+  const b = p.best, MAX = 6, shown = p.offers.slice(0, MAX), rest = p.offers.slice(MAX);
+  const go = b || p.offers[0];
+  return `<article class="row ${isTop ? "top" : ""}">
+    <div class="th ${p.image ? "has" : ""}">${p.image ? `<img src="${esc(safeUrl(p.image))}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has');this.remove()">` : ""}</div>
+    <div class="nm"><h2>${esc(p.name)}${isTop ? '<span class="badge">Best deal</span>' : ""}</h2>
+      <div class="meta">Found on ${plural(p.offers.length, "website")} · ${p.inCount ? p.inCount + " in stock" : "none in stock"}${p.variant.length ? " · " + esc(p.variant.join(", ")) : ""}</div></div>
+    <div class="chs">${shown.map(o => chip(o, b)).join("")}
+      ${rest.length ? `<span class="restchips" hidden>${rest.map(o => chip(o, b)).join("")}</span><button class="ch" data-more>+${rest.length} more</button>` : ""}</div>
+    <div class="rp">${b ? `<span class="lbl">Lowest</span><b>${inr(b.price)}</b>${p.save ? `<span class="sv">Save up to ${inr(p.save)}</span>` : ""}`
+                        : '<span class="lbl">Right now</span><b class="na">Out of stock</b>'}</div>
+    <a class="go ${b ? "" : "dim"}" href="${esc(safeUrl(go.url))}" target="_blank" rel="noopener nofollow">${b ? "Go to store" : "View store"}</a>
+  </article>`;
+}
+
+function renderBar() {
+  $("#bar").innerHTML = `<div class="cats" role="group" aria-label="Category">${CATS.map(c =>
+      `<button class="pill ${F.cat === c.id ? "on" : ""}" data-cat="${c.id}">${c.label}</button>`).join("")}</div>
+    <div class="ctl"><button class="pill ${panelOpen ? "on" : ""}" id="ftoggle">Filters</button>
+      <button class="pill ${F.stock ? "on" : ""}" id="fstock">In stock only</button>
+      <select class="pill" id="sort" aria-label="Sort">
+        <option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option>
+        <option value="stores">Found on most websites</option><option value="name">Name A–Z</option></select></div>`;
+  $("#sort").value = F.sort;
+  $("#fpanel").hidden = !panelOpen;
+}
+
+function renderPanel() {
+  const counts = {};
+  data.products.forEach(p => p.offers.forEach(o => counts[o.store] = (counts[o.store] || 0) + 1));
+  const names = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  $("#fpanel").innerHTML = `
+    <div><h3>Price (₹)</h3><div class="range">
+      <input class="field" id="fmin" type="number" min="0" inputmode="numeric" placeholder="Min" value="${esc(F.min)}"><span>–</span>
+      <input class="field" id="fmax" type="number" min="0" inputmode="numeric" placeholder="Max" value="${esc(F.max)}"></div></div>
+    <div><h3>Websites</h3><div class="stores">${names.map(n => `<label class="ck"><input type="checkbox" data-store="${esc(n)}" ${F.off.has(n) ? "" : "checked"}>
+      ${esc(n)} <em>${counts[n]}</em></label>`).join("") || '<span class="meta">No website returned drone parts.</span>'}</div></div>
+    <button class="btn ghost sm" id="freset">Reset filters</button>`;
+}
+
+function renderSummary() {
+  const names = Object.keys(data.stores), okN = names.filter(n => data.stores[n].ok && data.stores[n].count > 0).length;
+  const tag = n => { const t = data.stores[n];
+    if (!t.ok) return `<span class="tag out">${esc(n)}: not reached (${esc(t.error)})${t.saved ? ", showing " + t.saved + " saved" : ""}</span>`;
+    if (!t.count) return `<span class="tag neutral">${esc(n)}: no match${t.hidden ? " (" + t.hidden + " non-drone hidden)" : ""}</span>`;
+    return `<span class="tag in">${esc(n)}: ${plural(t.count, "item")}${t.hidden ? " · " + t.hidden + " non-drone hidden" : ""}</span>`; };
+  $("#summary").innerHTML = `<div><span id="cnt"></span> · prices from <b>${okN} of ${names.length} websites</b></div>
+    <div>${user ? '<button class="pill" id="save">Save search</button>' : '<a href="/signup">Sign up to save searches</a>'}</div>`;
+  // always visible: which websites were searched and what each one returned
+  $("#sdetbox").innerHTML = '<span class="meta">Websites searched:</span>' + names.map(tag).join("");
+  $("#sdetbox").hidden = false;
+}
+
+function renderList() {
+  const min = parseFloat(F.min), max = parseFloat(F.max), cat = CATS.find(c => c.id === F.cat), re = cat && cat.re;
+  const list = data.products
+    .filter(p => !re || re.test(p.name + " " + p.offers.map(o => o.title).join(" ")))
+    .map(view).filter(Boolean).filter(p => {
+      if (F.stock && !p.best) return false;
+      if (!isNaN(min) || !isNaN(max)) {
+        if (!p.best) return false;
+        if (!isNaN(min) && p.best.price < min) return false;
+        if (!isNaN(max) && p.best.price > max) return false;
+      }
+      return true;
+    }).sort(SORTS[F.sort] || SORTS.price_asc);
+  $("#cnt").innerHTML = `<b>${list.length}</b> drone part${list.length === 1 ? "" : "s"} for “${esc(lastQ)}”`;
+  if (!list.length) {
+    $("#list").innerHTML = `<div class="empty"><div class="big">🔍</div><h3>No drone parts match</h3>
+      <p class="meta">Try fewer words, or reset the filters.</p>
+      ${F.cat !== "all" ? `<button class="btn sm" data-catsearch="${F.cat}">Search all stores for ${esc(cat.label.toLowerCase())}</button> ` : ""}
+      <button class="btn ghost sm" id="freset2">Reset filters</button></div>`;
+    return;
+  }
+  const top = list.filter(p => p.best).reduce((a, b) => !a || b.best.price < a.best.price ? b : a, null);
+  $("#list").innerHTML = list.map(p => row(p, p === top && list.length > 1)).join("");
+}
+
+function skeleton() {
+  clearTimeout(msgTimer);
+  $("#intro").hidden = true; $("#app").hidden = false; $("#bar").innerHTML = ""; $("#fpanel").hidden = true; $("#sdetbox").hidden = true;
+  $("#summary").innerHTML = '<span id="loadmsg">Checking all websites for drone parts… this can take up to 30 seconds.</span>';
+  $("#list").innerHTML = Array(4).fill('<div class="sk"></div>').join("");
+  msgTimer = setTimeout(() => { const m = $("#loadmsg"); if (m) m.textContent = "Still waiting for the slower websites…"; }, 8000);
+}
+
+/* ---------- search ---------- */
+async function search(q) {
+  q = (q ?? $("#q").value).trim();
+  if (q.length < 2) return;
+  $("#q").value = q; lastQ = q;
+  history.replaceState(null, "", "?q=" + encodeURIComponent(q));
+  window.scrollTo({top: 0});
+  skeleton(); $("#btn").disabled = true;
+  try {
+    data = await api(`/api/search?q=${encodeURIComponent(q)}&limit=60`);
+  } catch (e) {
+    clearTimeout(msgTimer); data = null; $("#summary").innerHTML = "";
+    $("#list").innerHTML = `<div class="empty"><div class="big">⚠️</div><h3>Could not reach the server</h3>
+      <p class="meta">Check your internet and try again.</p><button class="btn ghost sm" id="retry">Try again</button></div>`;
+    $("#btn").disabled = false; return;
+  }
+  clearTimeout(msgTimer); $("#btn").disabled = false;
+  F.off = new Set(); F.min = ""; F.max = ""; F.stock = false; F.cat = "all";
+  renderBar(); renderPanel(); renderSummary(); renderList();
+}
+
+function resetFilters() {
+  F.off = new Set(); F.min = ""; F.max = ""; F.stock = false; F.cat = "all";
+  renderBar(); renderPanel(); renderList();
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", async e => {
+  const t = e.target;
+  if (t.dataset.del) { await api("/api/saved?query=" + encodeURIComponent(t.dataset.del), {method: "DELETE"}); return loadSaved(); }
+  const sv = t.closest("#saved .chip"); if (sv) return search(sv.dataset.q);
+  if (t.closest("#pop") && t.dataset.q) return search(t.dataset.q);
+  if (t.dataset.cat && data) { F.cat = t.dataset.cat; renderBar(); renderList(); }
+  else if (t.dataset.catsearch) search(CATQ[t.dataset.catsearch]);
+  else if (t.id === "ftoggle") { panelOpen = !panelOpen; renderBar(); }
+  else if (t.id === "fstock") { F.stock = !F.stock; renderBar(); renderList(); }
+  else if (t.id === "save") { try { await api("/api/saved", {method: "POST", body: {query: lastQ}}); t.remove(); loadSaved(); } catch (er) {} }
+  else if (t.id === "freset" || t.id === "freset2") resetFilters();
+  else if (t.id === "retry") search(lastQ);
+  else if (t.dataset.more !== undefined) { t.previousElementSibling.hidden = false; t.remove(); }
+});
+document.addEventListener("change", e => {
+  const t = e.target; if (!data) return;
+  if (t.id === "sort") { F.sort = t.value; renderList(); }
+  else if (t.dataset.store) { t.checked ? F.off.delete(t.dataset.store) : F.off.add(t.dataset.store); renderList(); }
+});
+document.addEventListener("input", e => {
+  const t = e.target; if (!data || (t.id !== "fmin" && t.id !== "fmax")) return;
+  F[t.id === "fmin" ? "min" : "max"] = t.value;
+  clearTimeout(debounce); debounce = setTimeout(renderList, 250);
+});
+
+loadHeader({search: true}).then(u => {
+  user = u; loadSaved();
+  $("#f").addEventListener("submit", e => { e.preventDefault(); search(); });
+  const q = new URLSearchParams(location.search).get("q");
+  if (q) search(q); else $("#q").focus();
+});
+</script>
+</body></html>
